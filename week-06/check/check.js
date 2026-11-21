@@ -4,7 +4,13 @@ const fs = require("fs");
 const path = require("path");
 
 const gameDir = path.join(__dirname, "..");
-const html = fs.readFileSync(path.join(gameDir, "index.html"), "utf8");
+const indexPath = path.join(gameDir, "index.html");
+if (!fs.existsSync(indexPath)) {
+  console.log("No index.html in " + gameDir + " yet, so there is nothing to check.");
+  console.log("Make the app's index.html first, then run this again.");
+  process.exit(0);
+}
+const html = fs.readFileSync(indexPath, "utf8");
 const used = [...new Set([...html.matchAll(/["'](assets\/[^"']+)["']/g)].map(m => m[1]))];
 
 let ok = true;
