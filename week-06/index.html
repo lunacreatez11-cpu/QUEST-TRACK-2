@@ -118,6 +118,150 @@
   }
   button.secondary { background: var(--line); color: var(--text); }
   .hint { color: var(--muted); font-size: 0.85rem; margin: 10px 0 0; }
+
+  /* ---------- Collectible lunch card ---------- */
+  .section-title { font-size: 1.15rem; margin: 0; }
+  #cardLabel { margin: 4px 0 0; }
+  [data-rank="N"]   { --frame: linear-gradient(145deg, #b8bec4, #6b7178); --holo: 0.12; }
+  [data-rank="R"]   { --frame: linear-gradient(145deg, #6aa2ff, #1f4fbf); --holo: 0.2; }
+  [data-rank="SR"]  { --frame: linear-gradient(145deg, #c58bff, #5a22c9); --holo: 0.3; }
+  [data-rank="SSR"] { --frame: linear-gradient(145deg, #fff1a8, #e0a400 35%, #fff6c9 55%, #b87800); --holo: 0.42; }
+  .lc-stage {
+    display: flex;
+    justify-content: center;
+    perspective: 900px;
+    padding: 16px 0 8px;
+  }
+  .lc {
+    --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 50%;
+    position: relative;
+    width: min(300px, 100%);
+    aspect-ratio: 63 / 88;
+    border-radius: 18px;
+    padding: 10px;
+    background: var(--frame);
+    color: #ffffff;
+    transform: rotateX(var(--rx)) rotateY(var(--ry));
+    transition: transform 0.45s ease;
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: grab;
+  }
+  .lc.is-moving { transition: transform 0.06s linear; }
+  .lc-inner {
+    position: relative;
+    height: 100%;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #2d2542, #15121e);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+  }
+  .lc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .lc-rank {
+    font-weight: 800;
+    font-size: 1.1rem;
+    letter-spacing: 0.06em;
+    padding: 1px 12px;
+    border-radius: 999px;
+    background: var(--frame);
+    color: #15121e;
+  }
+  .lc-kcal { font-size: 0.85rem; opacity: 0.9; white-space: nowrap; }
+  .lc-title { font-weight: 700; font-size: 1.05rem; line-height: 1.2; }
+  .lc-sub { font-size: 0.75rem; opacity: 0.7; }
+  .lc-art {
+    flex: 1 1 auto;
+    min-height: 0;
+    border-radius: 10px;
+    background: #e0662f;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .lc-art img { height: 90%; max-width: 90%; object-fit: contain; pointer-events: none; }
+  .lc-dishes {
+    flex: 0 0 auto;
+    margin: 0;
+    font-size: 0.72rem;
+    line-height: 1.35;
+    opacity: 0.9;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .lc-stats { flex: 0 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .lc-stat {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    padding: 4px 2px;
+    text-align: center;
+    font-size: 0.7rem;
+    line-height: 1.25;
+  }
+  .lc-stat b { display: block; font-size: 1.2rem; }
+  .lc-stat small { display: block; font-size: 0.62rem; opacity: 0.75; }
+  .lc-holo, .lc-glare {
+    position: absolute;
+    inset: 0;
+    border-radius: 18px;
+    pointer-events: none;
+  }
+  .lc-holo {
+    mix-blend-mode: color-dodge;
+    opacity: var(--holo);
+    background: repeating-linear-gradient(115deg,
+      #ff2a6d 0%, #ffb800 5%, #4dff7a 10%, #00d4ff 15%, #9a5cff 20%, #ff2a6d 25%);
+    background-size: 300% 300%;
+    background-position: var(--mx) var(--my);
+    transition: opacity 0.3s ease;
+  }
+  /* The rainbow gets stronger while you tilt the card. */
+  .lc.is-moving .lc-holo { opacity: calc(var(--holo) * 1.7); }
+  .lc-glare {
+    mix-blend-mode: overlay;
+    background: radial-gradient(circle at var(--mx) var(--my),
+      rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0) 50%);
+  }
+  #backToToday { margin-top: 8px; }
+
+  /* ---------- Card book ---------- */
+  .book-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .mini {
+    aspect-ratio: 63 / 88;
+    border-radius: 10px;
+    padding: 6px;
+    background: var(--frame);
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    text-align: left;
+    font-size: 0.7rem;
+    line-height: 1.3;
+    cursor: pointer;
+  }
+  .mini-face {
+    flex: 1;
+    border-radius: 6px;
+    background: linear-gradient(180deg, #2d2542, #15121e);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .mini b { font-size: 0.95rem; }
 </style>
 </head>
 <body>
@@ -131,6 +275,42 @@
     <p id="note" hidden></p>
     <ul id="menu" hidden></ul>
     <p id="calories" hidden></p>
+  </section>
+
+  <section class="card" id="cardSection" hidden>
+    <h2 class="section-title" id="cardHeading">Today's lunch card</h2>
+    <p class="hint" id="cardLabel"></p>
+    <div class="lc-stage">
+      <div class="lc" id="lunchCard" data-rank="N">
+        <div class="lc-inner">
+          <div class="lc-top">
+            <span class="lc-rank" id="lcRank">N</span>
+            <span class="lc-kcal" id="lcKcal"></span>
+          </div>
+          <div>
+            <div class="lc-title" id="lcTitle"></div>
+            <div class="lc-sub">School Lunch Card</div>
+          </div>
+          <div class="lc-art"><img src="assets/icon.svg" alt="" draggable="false"></div>
+          <p class="lc-dishes" id="lcDishes"></p>
+          <div class="lc-stats">
+            <div class="lc-stat">ATK<b id="lcAtk"></b><small id="lcProtein"></small></div>
+            <div class="lc-stat">HP<b id="lcHp"></b><small id="lcCarbs"></small></div>
+            <div class="lc-stat">DEF<b id="lcDef"></b><small id="lcFat"></small></div>
+          </div>
+        </div>
+        <div class="lc-holo"></div>
+        <div class="lc-glare"></div>
+      </div>
+    </div>
+    <button id="backToToday" class="secondary" hidden>Back to today's card</button>
+  </section>
+
+  <section class="card">
+    <h2 class="section-title">Card book <span id="bookCount"></span></h2>
+    <p class="hint">Rank goes up with calories: N under 750 kcal · R 750+ · SR 850+ · SSR 1000+. Cards are saved only on this device.</p>
+    <p class="hint" id="bookEmpty">No cards yet. You get a new card each school day you open the app.</p>
+    <div class="book-grid" id="bookGrid"></div>
   </section>
 
   <section class="card">
@@ -303,6 +483,12 @@
 
     saveLast(info);
     showDishes(info);
+
+    const card = makeCard(row, ymd, info.dishes);
+    const isNew = saveCard(card);
+    todayCard = card;
+    showCard(card, false, isNew ? "New card! It's been added to your card book." : "This card is already in your card book.");
+
     if (info.dishes.every(d => d.en)) { showNote(TRANSLATED_NOTE); return; }
 
     // Show the Korean menu right away, then swap in English when it arrives.
@@ -313,6 +499,9 @@
       info.dishes.forEach((d, i) => { d.en = english[i]; });
       saveLast(info);
       showDishes(info);
+      card.dishes = info.dishes.map(d => ({ name: d.name, en: d.en }));
+      saveCard(card);
+      if (document.getElementById("cardHeading").textContent === "Today's lunch card") renderCard(card);
       showNote(TRANSLATED_NOTE);
     } catch (e) {
       if (myLoad !== loadCount) return;
@@ -331,6 +520,11 @@
     if (last.ymd !== ymd) text += " It's for " + dayText(last.ymd) + ", not the day you asked for.";
     showOffline(text);
     if (last.hasLunch) {
+      const saved = loadBook()[last.ymd];
+      if (saved) {
+        todayCard = saved;
+        showCard(saved, false, "This card is from your card book.");
+      }
       showDishes(last);
       showNote(last.dishes.every(d => d.en) ? TRANSLATED_NOTE : "Shown in Korean because it wasn't translated before.");
     } else {
@@ -347,6 +541,8 @@
     });
     showOffline("");
     showMessage("Loading today's lunch...", false);
+    todayCard = null;
+    hideCard();
 
     const params = new URLSearchParams({
       Type: "json",
@@ -403,6 +599,156 @@
     }
   }
 
+  // ---------- Collectible lunch card ----------
+  // Protein = ATK, carbs = HP, fat = DEF. Rank goes up with calories.
+  const BOOK_STORAGE = "lunchCardBook"; // { "YYYYMMDD": card, ... } saved only on this device
+  const cardSection = document.getElementById("cardSection");
+  const cardEl = document.getElementById("lunchCard");
+  const backBtn = document.getElementById("backToToday");
+  let todayCard = null;
+
+  function rankFor(kcal) {
+    if (kcal >= 1000) return "SSR";
+    if (kcal >= 850) return "SR";
+    if (kcal >= 750) return "R";
+    return "N";
+  }
+
+  // "탄수화물(g) : 116.0<br/>단백질(g) : 23.8<br/>지방(g) : 15.5<br/>..." -> numbers
+  function parseNutrition(text) {
+    const out = { carbs: null, protein: null, fat: null };
+    for (const part of String(text || "").split(/<br\s*\/?>/i)) {
+      const m = part.match(/^\s*(.+?)\(.*?\)\s*:\s*([\d.]+)/);
+      if (!m) continue;
+      const value = parseFloat(m[2]);
+      if (m[1].trim() === "탄수화물") out.carbs = value;
+      else if (m[1].trim() === "단백질") out.protein = value;
+      else if (m[1].trim() === "지방") out.fat = value;
+    }
+    return out;
+  }
+
+  function makeCard(row, ymd, dishes) {
+    const kcal = parseFloat(row.CAL_INFO) || 0;
+    const n = parseNutrition(row.NTR_INFO);
+    return {
+      ymd,
+      kcal,
+      rank: rankFor(kcal),
+      protein: n.protein,
+      carbs: n.carbs,
+      fat: n.fat,
+      dishes: dishes.map(d => ({ name: d.name, en: d.en || "" }))
+    };
+  }
+
+  function loadBook() {
+    try { return JSON.parse(readStore(BOOK_STORAGE) || "{}") || {}; } catch (e) { return {}; }
+  }
+  function saveCard(card) {
+    const book = loadBook();
+    const isNew = !book[card.ymd];
+    book[card.ymd] = card;
+    writeStore(BOOK_STORAGE, JSON.stringify(book));
+    renderBook();
+    return isNew;
+  }
+
+  function statText(value) { return value == null ? "?" : String(Math.round(value)); }
+  function gramText(name, value) { return value == null ? name + " ?" : name + " " + value + " g"; }
+
+  function renderCard(card) {
+    cardEl.dataset.rank = card.rank;
+    document.getElementById("lcRank").textContent = card.rank;
+    document.getElementById("lcKcal").textContent = card.kcal ? card.kcal + " kcal" : "";
+    document.getElementById("lcTitle").textContent = ymdToDate(card.ymd).toLocaleDateString("en-US", {
+      weekday: "short", month: "short", day: "numeric", year: "numeric"
+    });
+    document.getElementById("lcDishes").textContent = card.dishes.map(d => d.en || d.name).join(" · ");
+    document.getElementById("lcAtk").textContent = statText(card.protein);
+    document.getElementById("lcHp").textContent = statText(card.carbs);
+    document.getElementById("lcDef").textContent = statText(card.fat);
+    document.getElementById("lcProtein").textContent = gramText("protein", card.protein);
+    document.getElementById("lcCarbs").textContent = gramText("carbs", card.carbs);
+    document.getElementById("lcFat").textContent = gramText("fat", card.fat);
+  }
+
+  // Shows today's card (fromBook = false) or a card picked from the card book (fromBook = true).
+  function showCard(card, fromBook, label) {
+    renderCard(card);
+    document.getElementById("cardHeading").textContent = fromBook ? "From your card book" : "Today's lunch card";
+    document.getElementById("cardLabel").textContent = label || "";
+    backBtn.hidden = !fromBook || !todayCard;
+    cardSection.hidden = false;
+  }
+
+  function hideCard() {
+    cardSection.hidden = true;
+  }
+
+  function renderBook() {
+    const cards = Object.values(loadBook()).sort((a, b) => b.ymd.localeCompare(a.ymd));
+    const grid = document.getElementById("bookGrid");
+    grid.innerHTML = "";
+    document.getElementById("bookCount").textContent = cards.length ? "(" + cards.length + ")" : "";
+    document.getElementById("bookEmpty").hidden = cards.length > 0;
+    for (const card of cards) {
+      const btn = document.createElement("button");
+      btn.className = "mini";
+      btn.dataset.rank = card.rank;
+      btn.title = "Show this card";
+      const face = document.createElement("span");
+      face.className = "mini-face";
+      const top = document.createElement("span");
+      const rank = document.createElement("b");
+      rank.textContent = card.rank;
+      top.appendChild(rank);
+      top.appendChild(document.createElement("br"));
+      top.appendChild(document.createTextNode(ymdToDate(card.ymd).toLocaleDateString("en-US", { month: "short", day: "numeric" })));
+      const stats = document.createElement("span");
+      stats.textContent = "ATK " + statText(card.protein) + " HP " + statText(card.carbs) + " DEF " + statText(card.fat);
+      face.appendChild(top);
+      face.appendChild(stats);
+      btn.appendChild(face);
+      btn.addEventListener("click", () => {
+        showCard(card, true, dayText(card.ymd) + " · " + card.kcal + " kcal");
+        cardSection.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      grid.appendChild(btn);
+    }
+  }
+
+  backBtn.addEventListener("click", () => {
+    if (todayCard) showCard(todayCard, false, "");
+  });
+
+  // Tilt with the mouse or a finger; the rainbow and the shine follow the pointer.
+  function tiltTo(e) {
+    const r = cardEl.getBoundingClientRect();
+    const px = Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1);
+    const py = Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1);
+    cardEl.classList.add("is-moving");
+    cardEl.style.setProperty("--ry", ((px - 0.5) * 26).toFixed(2) + "deg");
+    cardEl.style.setProperty("--rx", ((0.5 - py) * 22).toFixed(2) + "deg");
+    cardEl.style.setProperty("--mx", (px * 100).toFixed(1) + "%");
+    cardEl.style.setProperty("--my", (py * 100).toFixed(1) + "%");
+  }
+  function untilt() {
+    cardEl.classList.remove("is-moving");
+    cardEl.style.setProperty("--rx", "0deg");
+    cardEl.style.setProperty("--ry", "0deg");
+    cardEl.style.setProperty("--mx", "50%");
+    cardEl.style.setProperty("--my", "50%");
+  }
+  cardEl.addEventListener("pointerdown", e => {
+    try { cardEl.setPointerCapture(e.pointerId); } catch (err) {}
+    tiltTo(e);
+  });
+  cardEl.addEventListener("pointermove", tiltTo);
+  cardEl.addEventListener("pointerup", untilt);
+  cardEl.addEventListener("pointercancel", untilt);
+  cardEl.addEventListener("pointerleave", untilt);
+
   document.getElementById("saveKey").addEventListener("click", () => {
     const value = keyInput.value.trim();
     if (!value) { keyState.textContent = "Type a key first."; return; }
@@ -427,6 +773,7 @@
   }
 
   showKeyState();
+  renderBook();
   loadLunch();
 </script>
 </body>
