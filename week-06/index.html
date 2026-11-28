@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Today's School Lunch</title>
+<style>
+  :root {
+    --bg: #f6f3ec;
+    --card: #ffffff;
+    --text: #222222;
+    --muted: #6b6b6b;
+    --accent: #e0662f;
+    --line: #ece6da;
+    --error-bg: #fdecea;
+    --error-text: #a52a1a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1b19;
+      --card: #2a2825;
+      --text: #f1eee8;
+      --muted: #a8a39a;
+      --accent: #ff8a50;
+      --line: #3a3732;
+      --error-bg: #4a2420;
+      --error-text: #ffb4a8;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+    line-height: 1.5;
+  }
+  main {
+    width: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 24px 16px 40px;
+  }
+  h1 { font-size: clamp(1.5rem, 6vw, 2rem); margin: 0 0 4px; }
+  #date { color: var(--muted); margin: 0 0 20px; }
+  .card {
+    background: var(--card);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+    margin-bottom: 20px;
+  }
+  #status { font-size: 1.1rem; text-align: center; padding: 12px 0; }
+  #status.error {
+    background: var(--error-bg);
+    color: var(--error-text);
+    border-radius: 10px;
+    padding: 14px;
+    text-align: left;
+  }
+  #menu { list-style: none; margin: 0; padding: 0; }
+  #menu li {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 1.15rem;
+    overflow-wrap: anywhere;
+  }
+  #menu li:last-child { border-bottom: none; }
+  .allergy {
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-left: 6px;
+    white-space: nowrap;
+  }
+  #calories { color: var(--muted); font-size: 0.9rem; margin: 12px 0 0; }
+  details summary { cursor: pointer; font-weight: 600; }
+  .key-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .key-row input {
+    flex: 1 1 200px;
+    min-width: 0;
+    padding: 10px 12px;
+    font-size: 1rem;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+  }
+  button {
+    padding: 10px 16px;
+    font-size: 1rem;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #ffffff;
+    cursor: pointer;
+  }
+  button.secondary { background: var(--line); color: var(--text); }
+  .hint { color: var(--muted); font-size: 0.85rem; margin: 10px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Today's School Lunch</h1>
+  <p id="date"></p>
+
+  <section class="card">
+    <p id="status">Loading today's lunch...</p>
+    <ul id="menu" hidden></ul>
+    <p id="calories" hidden></p>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>API key (optional)</summary>
+      <div class="key-row">
+        <input id="keyInput" type="password" placeholder="Paste your NEIS API key" autocomplete="off">
+        <button id="saveKey">Save</button>
+        <button id="clearKey" class="secondary">Delete</button>
+      </div>
+      <p class="hint" id="keyState"></p>
+      <p class="hint">The key is saved only in this browser on this device. It is never written into the app's files.</p>
+    </details>
+  </section>
+</main>
+
+<script>
+  // School codes from the NEIS school info API (education office code + school code).
+  const OFFICE_CODE = "J10";
+  const SCHOOL_CODE = "7631008";
+  const KEY_STORAGE = "neisApiKey";
+
+  const statusEl = document.getElementById("status");
+  const menuEl = document.getElementById("menu");
+  const caloriesEl = document.getElementById("calories");
+  const keyInput = document.getElementById("keyInput");
+  const keyState = document.getElementById("keyState");
+
+  // localStorage can fail (private window, blocked storage), so always use try/catch.
+  function loadKey() {
+    try { return localStorage.getItem(KEY_STORAGE) || ""; } catch (e) { return ""; }
+  }
+  function saveKey(value) {
+    try { localStorage.setItem(KEY_STORAGE, value); return true; } catch (e) { return false; }
+  }
+  function deleteKey() {
+    try { localStorage.removeItem(KEY_STORAGE); } catch (e) {}
+  }
+  function showKeyState() {
+    keyState.textContent = loadKey()
+      ? "A key is saved on this device."
+      : "No key saved. The app will ask NEIS without a key.";
+  }
+
+  // Today's date (or ?date=YYYYMMDD in the address bar, for testing another day).
+  function pickDate() {
+    const fromUrl = new URLSearchParams(location.search).get("date");
+    if (fromUrl && /^\d{8}$/.test(fromUrl)) {
+      return new Date(+fromUrl.slice(0, 4), +fromUrl.slice(4, 6) - 1, +fromUrl.slice(6, 8));
+    }
+    return new Date();
+  }
+  function toYMD(d) {
+    return d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+  }
+
+  function showMessage(text, isError) {
+    statusEl.textContent = text;
+    statusEl.className = isError ? "error" : "";
+    statusEl.hidden = false;
+    menuEl.hidden = true;
+    caloriesEl.hidden = true;
+  }
+
+  // "나주곰탕 (1.5.6.16)" -> { name: "나주곰탕", allergy: "1.5.6.16" }
+  function parseDish(text) {
+    const m = text.match(/^(.*?)\s*\(([\d.\s]+)\)\s*$/);
+    if (!m) return { name: text.trim(), allergy: "" };
+    const nums = m[2].split(".").map(s => s.trim()).filter(Boolean);
+    return { name: m[1].trim(), allergy: nums.join(".") };
+  }
+
+  function showMenu(row) {
+    const dishes = row.DDISH_NM.split(/<br\s*\/?>/i).map(s => s.trim()).filter(Boolean);
+    menuEl.innerHTML = "";
+    for (const dish of dishes) {
+      const { name, allergy } = parseDish(dish);
+      const li = document.createElement("li");
+      li.textContent = name;
+      if (allergy) {
+        const small = document.createElement("span");
+        small.className = "allergy";
+        small.textContent = allergy;
+        small.title = "Allergy numbers";
+        li.appendChild(small);
+      }
+      menuEl.appendChild(li);
+    }
+    statusEl.hidden = true;
+    menuEl.hidden = false;
+    if (row.CAL_INFO) {
+      caloriesEl.textContent = row.CAL_INFO;
+      caloriesEl.hidden = false;
+    }
+  }
+
+  async function loadLunch() {
+    const day = pickDate();
+    document.getElementById("date").textContent = day.toLocaleDateString("en-US", {
+      weekday: "long", year: "numeric", month: "long", day: "numeric"
+    });
+    showMessage("Loading today's lunch...", false);
+
+    const params = new URLSearchParams({
+      Type: "json",
+      pIndex: "1",
+      pSize: "10",
+      ATPT_OFCDC_SC_CODE: OFFICE_CODE,
+      SD_SCHUL_CODE: SCHOOL_CODE,
+      MLSV_YMD: toYMD(day)
+    });
+    const key = loadKey();
+    if (key) params.set("KEY", key);
+
+    let data;
+    try {
+      const res = await fetch("https://open.neis.go.kr/hub/mealServiceDietInfo?" + params);
+      if (!res.ok) {
+        showMessage("Couldn't get the lunch info. The NEIS server answered with error " + res.status + ". Try again later.", true);
+        return;
+      }
+      data = await res.json();
+    } catch (e) {
+      showMessage("Couldn't connect to NEIS. Check your internet connection and try again.", true);
+      return;
+    }
+
+    // When there's no data or something went wrong, NEIS sends only a RESULT.
+    if (data.RESULT) {
+      const code = data.RESULT.CODE;
+      if (code === "INFO-200") {
+        showMessage("No school lunch today", false);
+      } else if (code === "ERROR-290") {
+        showMessage("The saved API key isn't valid. Check it in the API key box, or delete it to use the app without a key.", true);
+      } else if (code === "ERROR-337") {
+        showMessage("Too many requests today. Try again tomorrow, or save your own API key.", true);
+      } else {
+        showMessage("Couldn't get the lunch info. NEIS said: " + code + " " + data.RESULT.MESSAGE, true);
+      }
+      return;
+    }
+
+    const rows = (data.mealServiceDietInfo && data.mealServiceDietInfo[1] && data.mealServiceDietInfo[1].row) || [];
+    const lunch = rows.find(r => r.MMEAL_SC_CODE === "2"); // 2 = lunch
+    if (lunch) {
+      showMenu(lunch);
+    } else {
+      showMessage("No school lunch today", false);
+    }
+  }
+
+  document.getElementById("saveKey").addEventListener("click", () => {
+    const value = keyInput.value.trim();
+    if (!value) { keyState.textContent = "Type a key first."; return; }
+    if (!saveKey(value)) { keyState.textContent = "This browser won't let the app save the key."; return; }
+    keyInput.value = "";
+    showKeyState();
+    loadLunch();
+  });
+  document.getElementById("clearKey").addEventListener("click", () => {
+    deleteKey();
+    keyInput.value = "";
+    showKeyState();
+    loadLunch();
+  });
+
+  showKeyState();
+  loadLunch();
+</script>
+</body>
+</html>
