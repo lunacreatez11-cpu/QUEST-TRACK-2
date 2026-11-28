@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Today's School Lunch</title>
+<meta name="theme-color" content="#e0662f">
+<meta name="description" content="Today's school lunch menu in English, with allergy numbers.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lunch">
 <style>
   :root {
     --bg: #f6f3ec;
@@ -78,6 +86,14 @@
     color: var(--muted);
   }
   #note { color: var(--muted); font-size: 0.85rem; margin: 0 0 8px; }
+  #offline {
+    background: var(--error-bg);
+    color: var(--error-text);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin: 0 0 12px;
+    font-size: 0.95rem;
+  }
   #calories { color: var(--muted); font-size: 0.9rem; margin: 12px 0 0; }
   details summary { cursor: pointer; font-weight: 600; }
   .key-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -110,6 +126,7 @@
   <p id="date"></p>
 
   <section class="card">
+    <p id="offline" hidden></p>
     <p id="status">Loading today's lunch...</p>
     <p id="note" hidden></p>
     <ul id="menu" hidden></ul>
@@ -135,41 +152,62 @@
   const OFFICE_CODE = "J10";
   const SCHOOL_CODE = "7631008";
   const KEY_STORAGE = "neisApiKey";
+  const LAST_STORAGE = "lastLunchInfo"; // the last info the app got, and when it got it
 
   const statusEl = document.getElementById("status");
   const menuEl = document.getElementById("menu");
   const caloriesEl = document.getElementById("calories");
   const noteEl = document.getElementById("note");
-  let loadCount = 0; // so an old, slow answer can't replace a newer one
+  const offlineEl = document.getElementById("offline");
   const keyInput = document.getElementById("keyInput");
   const keyState = document.getElementById("keyState");
+  let loadCount = 0; // so an old, slow answer can't replace a newer one
+
+  const TRANSLATED_NOTE = "Translated automatically, so some dish names may be a little off. The Korean name is under each one.";
 
   // localStorage can fail (private window, blocked storage), so always use try/catch.
-  function loadKey() {
-    try { return localStorage.getItem(KEY_STORAGE) || ""; } catch (e) { return ""; }
+  function readStore(name) {
+    try { return localStorage.getItem(name) || ""; } catch (e) { return ""; }
   }
-  function saveKey(value) {
-    try { localStorage.setItem(KEY_STORAGE, value); return true; } catch (e) { return false; }
+  function writeStore(name, value) {
+    try { localStorage.setItem(name, value); return true; } catch (e) { return false; }
   }
-  function deleteKey() {
-    try { localStorage.removeItem(KEY_STORAGE); } catch (e) {}
+  function removeStore(name) {
+    try { localStorage.removeItem(name); } catch (e) {}
   }
+
+  function loadKey() { return readStore(KEY_STORAGE); }
   function showKeyState() {
     keyState.textContent = loadKey()
       ? "A key is saved on this device."
       : "No key saved. The app will ask NEIS without a key.";
   }
 
+  // Last info looks like: { ymd, savedAt, hasLunch, dishes: [{ name, allergy, en }], calories }
+  function saveLast(info) { writeStore(LAST_STORAGE, JSON.stringify(info)); }
+  function loadLast() {
+    try { return JSON.parse(readStore(LAST_STORAGE) || "null"); } catch (e) { return null; }
+  }
+
   // Today's date (or ?date=YYYYMMDD in the address bar, for testing another day).
   function pickDate() {
     const fromUrl = new URLSearchParams(location.search).get("date");
-    if (fromUrl && /^\d{8}$/.test(fromUrl)) {
-      return new Date(+fromUrl.slice(0, 4), +fromUrl.slice(4, 6) - 1, +fromUrl.slice(6, 8));
-    }
+    if (fromUrl && /^\d{8}$/.test(fromUrl)) return ymdToDate(fromUrl);
     return new Date();
+  }
+  function ymdToDate(ymd) {
+    return new Date(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6, 8));
   }
   function toYMD(d) {
     return d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+  }
+  function dayText(ymd) {
+    return ymdToDate(ymd).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+  }
+  function timeText(iso) {
+    return new Date(iso).toLocaleString("en-US", {
+      month: "long", day: "numeric", hour: "numeric", minute: "2-digit"
+    });
   }
 
   function showMessage(text, isError) {
@@ -180,10 +218,16 @@
     caloriesEl.hidden = true;
     noteEl.hidden = true;
   }
-
   function showNote(text) {
     noteEl.textContent = text;
     noteEl.hidden = !text;
+  }
+  function showOffline(text) {
+    offlineEl.textContent = text;
+    offlineEl.hidden = !text;
+  }
+  function noLunchText(ymd) {
+    return ymd === toYMD(new Date()) ? "No school lunch today" : "No school lunch on " + dayText(ymd);
   }
 
   // "나주곰탕 (1.5.6.16)" -> { name: "나주곰탕", allergy: "1.5.6.16" }
@@ -217,6 +261,14 @@
     }
   }
 
+  function showDishes(info) {
+    renderMenu(info.dishes);
+    statusEl.hidden = true;
+    menuEl.hidden = false;
+    caloriesEl.textContent = info.calories || "";
+    caloriesEl.hidden = !info.calories;
+  }
+
   // Translates all dish names in one request (one name per line) with the free MyMemory service.
   async function translateToEnglish(names) {
     const params = new URLSearchParams({ q: names.join("\n"), langpair: "ko|en" });
@@ -232,39 +284,68 @@
     return lines;
   }
 
-  async function showMenu(row, myLoad) {
-    const items = row.DDISH_NM.split(/<br\s*\/?>/i)
-      .map(s => s.trim()).filter(Boolean)
-      .map(dish => ({ ...parseDish(dish), en: "" }));
+  async function showLunch(row, ymd, myLoad) {
+    const info = {
+      ymd,
+      savedAt: new Date().toISOString(),
+      hasLunch: true,
+      dishes: row.DDISH_NM.split(/<br\s*\/?>/i)
+        .map(s => s.trim()).filter(Boolean)
+        .map(dish => ({ ...parseDish(dish), en: "" })),
+      calories: row.CAL_INFO || ""
+    };
+
+    // If this same menu was translated before, reuse the English names.
+    const last = loadLast();
+    if (last && last.hasLunch && last.ymd === ymd && last.dishes.length === info.dishes.length) {
+      info.dishes.forEach((d, i) => { if (last.dishes[i].name === d.name) d.en = last.dishes[i].en || ""; });
+    }
+
+    saveLast(info);
+    showDishes(info);
+    if (info.dishes.every(d => d.en)) { showNote(TRANSLATED_NOTE); return; }
 
     // Show the Korean menu right away, then swap in English when it arrives.
-    renderMenu(items);
-    statusEl.hidden = true;
-    menuEl.hidden = false;
-    if (row.CAL_INFO) {
-      caloriesEl.textContent = row.CAL_INFO;
-      caloriesEl.hidden = false;
-    }
     showNote("Translating the menu into English...");
-
     try {
-      const english = await translateToEnglish(items.map(i => i.name));
+      const english = await translateToEnglish(info.dishes.map(d => d.name));
       if (myLoad !== loadCount) return;
-      items.forEach((item, i) => { item.en = english[i]; });
-      renderMenu(items);
-      showNote("Translated automatically, so some dish names may be a little off. The Korean name is under each one.");
+      info.dishes.forEach((d, i) => { d.en = english[i]; });
+      saveLast(info);
+      showDishes(info);
+      showNote(TRANSLATED_NOTE);
     } catch (e) {
       if (myLoad !== loadCount) return;
       showNote("Couldn't translate the menu (" + (e.message || "no connection to the translation server") + "), so it's shown in Korean.");
     }
   }
 
+  // When new info can't be fetched, show the last info the app got, and when it got it.
+  function showLastInfo(reason, ymd) {
+    const last = loadLast();
+    if (!last) {
+      showMessage(reason + " There's no saved lunch info on this device yet.", true);
+      return;
+    }
+    let text = reason + " Showing the last info, saved " + timeText(last.savedAt) + ".";
+    if (last.ymd !== ymd) text += " It's for " + dayText(last.ymd) + ", not the day you asked for.";
+    showOffline(text);
+    if (last.hasLunch) {
+      showDishes(last);
+      showNote(last.dishes.every(d => d.en) ? TRANSLATED_NOTE : "Shown in Korean because it wasn't translated before.");
+    } else {
+      showMessage(noLunchText(last.ymd), false);
+    }
+  }
+
   async function loadLunch() {
     const myLoad = ++loadCount;
     const day = pickDate();
+    const ymd = toYMD(day);
     document.getElementById("date").textContent = day.toLocaleDateString("en-US", {
       weekday: "long", year: "numeric", month: "long", day: "numeric"
     });
+    showOffline("");
     showMessage("Loading today's lunch...", false);
 
     const params = new URLSearchParams({
@@ -273,7 +354,7 @@
       pSize: "10",
       ATPT_OFCDC_SC_CODE: OFFICE_CODE,
       SD_SCHUL_CODE: SCHOOL_CODE,
-      MLSV_YMD: toYMD(day)
+      MLSV_YMD: ymd
     });
     const key = loadKey();
     if (key) params.set("KEY", key);
@@ -281,55 +362,69 @@
     let data;
     try {
       const res = await fetch("https://open.neis.go.kr/hub/mealServiceDietInfo?" + params);
+      if (myLoad !== loadCount) return;
       if (!res.ok) {
-        showMessage("Couldn't get the lunch info. The NEIS server answered with error " + res.status + ". Try again later.", true);
+        showLastInfo("Couldn't get new lunch info: the NEIS server answered with error " + res.status + ".", ymd);
         return;
       }
       data = await res.json();
     } catch (e) {
-      showMessage("Couldn't connect to NEIS. Check your internet connection and try again.", true);
+      if (myLoad !== loadCount) return;
+      showLastInfo(navigator.onLine === false
+        ? "You're offline."
+        : "Couldn't connect to NEIS. Check your internet connection.", ymd);
       return;
     }
+    if (myLoad !== loadCount) return;
 
     // When there's no data or something went wrong, NEIS sends only a RESULT.
     if (data.RESULT) {
       const code = data.RESULT.CODE;
       if (code === "INFO-200") {
-        showMessage("No school lunch today", false);
+        saveLast({ ymd, savedAt: new Date().toISOString(), hasLunch: false, dishes: [], calories: "" });
+        showMessage(noLunchText(ymd), false);
       } else if (code === "ERROR-290") {
-        showMessage("The saved API key isn't valid. Check it in the API key box, or delete it to use the app without a key.", true);
+        showLastInfo("The saved API key isn't valid. Check it in the API key box, or delete it to use the app without a key.", ymd);
       } else if (code === "ERROR-337") {
-        showMessage("Too many requests today. Try again tomorrow, or save your own API key.", true);
+        showLastInfo("Too many requests today. Try again tomorrow, or save your own API key.", ymd);
       } else {
-        showMessage("Couldn't get the lunch info. NEIS said: " + code + " " + data.RESULT.MESSAGE, true);
+        showLastInfo("Couldn't get new lunch info. NEIS said: " + code + " " + data.RESULT.MESSAGE, ymd);
       }
       return;
     }
 
     const rows = (data.mealServiceDietInfo && data.mealServiceDietInfo[1] && data.mealServiceDietInfo[1].row) || [];
     const lunch = rows.find(r => r.MMEAL_SC_CODE === "2"); // 2 = lunch
-    if (myLoad !== loadCount) return;
     if (lunch) {
-      showMenu(lunch, myLoad);
+      showLunch(lunch, ymd, myLoad);
     } else {
-      showMessage("No school lunch today", false);
+      saveLast({ ymd, savedAt: new Date().toISOString(), hasLunch: false, dishes: [], calories: "" });
+      showMessage(noLunchText(ymd), false);
     }
   }
 
   document.getElementById("saveKey").addEventListener("click", () => {
     const value = keyInput.value.trim();
     if (!value) { keyState.textContent = "Type a key first."; return; }
-    if (!saveKey(value)) { keyState.textContent = "This browser won't let the app save the key."; return; }
+    if (!writeStore(KEY_STORAGE, value)) { keyState.textContent = "This browser won't let the app save the key."; return; }
     keyInput.value = "";
     showKeyState();
     loadLunch();
   });
   document.getElementById("clearKey").addEventListener("click", () => {
-    deleteKey();
+    removeStore(KEY_STORAGE);
     keyInput.value = "";
     showKeyState();
     loadLunch();
   });
+
+  // When the internet comes back, get fresh info.
+  window.addEventListener("online", loadLunch);
+
+  // The service worker lets the app open without internet. It only works on https (or localhost).
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
 
   showKeyState();
   loadLunch();
