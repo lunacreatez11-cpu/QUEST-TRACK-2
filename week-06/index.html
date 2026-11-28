@@ -72,6 +72,12 @@
     margin-left: 6px;
     white-space: nowrap;
   }
+  .ko {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  #note { color: var(--muted); font-size: 0.85rem; margin: 0 0 8px; }
   #calories { color: var(--muted); font-size: 0.9rem; margin: 12px 0 0; }
   details summary { cursor: pointer; font-weight: 600; }
   .key-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -105,6 +111,7 @@
 
   <section class="card">
     <p id="status">Loading today's lunch...</p>
+    <p id="note" hidden></p>
     <ul id="menu" hidden></ul>
     <p id="calories" hidden></p>
   </section>
@@ -132,6 +139,8 @@
   const statusEl = document.getElementById("status");
   const menuEl = document.getElementById("menu");
   const caloriesEl = document.getElementById("calories");
+  const noteEl = document.getElementById("note");
+  let loadCount = 0; // so an old, slow answer can't replace a newer one
   const keyInput = document.getElementById("keyInput");
   const keyState = document.getElementById("keyState");
 
@@ -169,6 +178,12 @@
     statusEl.hidden = false;
     menuEl.hidden = true;
     caloriesEl.hidden = true;
+    noteEl.hidden = true;
+  }
+
+  function showNote(text) {
+    noteEl.textContent = text;
+    noteEl.hidden = !text;
   }
 
   // "나주곰탕 (1.5.6.16)" -> { name: "나주곰탕", allergy: "1.5.6.16" }
@@ -179,31 +194,73 @@
     return { name: m[1].trim(), allergy: nums.join(".") };
   }
 
-  function showMenu(row) {
-    const dishes = row.DDISH_NM.split(/<br\s*\/?>/i).map(s => s.trim()).filter(Boolean);
+  // items: [{ name: Korean name, allergy, en: English name or "" }]
+  function renderMenu(items) {
     menuEl.innerHTML = "";
-    for (const dish of dishes) {
-      const { name, allergy } = parseDish(dish);
+    for (const item of items) {
       const li = document.createElement("li");
-      li.textContent = name;
-      if (allergy) {
+      li.appendChild(document.createTextNode(item.en || item.name));
+      if (item.allergy) {
         const small = document.createElement("span");
         small.className = "allergy";
-        small.textContent = allergy;
+        small.textContent = item.allergy;
         small.title = "Allergy numbers";
         li.appendChild(small);
       }
+      if (item.en) {
+        const ko = document.createElement("span");
+        ko.className = "ko";
+        ko.textContent = item.name;
+        li.appendChild(ko);
+      }
       menuEl.appendChild(li);
     }
+  }
+
+  // Translates all dish names in one request (one name per line) with the free MyMemory service.
+  async function translateToEnglish(names) {
+    const params = new URLSearchParams({ q: names.join("\n"), langpair: "ko|en" });
+    const res = await fetch("https://api.mymemory.translated.net/get?" + params);
+    if (!res.ok) throw new Error("the translation server answered with error " + res.status);
+    const data = await res.json();
+    const text = (data.responseData && data.responseData.translatedText) || "";
+    if (String(data.responseStatus) !== "200" || /MYMEMORY WARNING/i.test(text)) {
+      throw new Error(text || "the translation server said no");
+    }
+    const lines = text.split("\n").map(s => s.trim());
+    if (lines.length !== names.length) throw new Error("the translation came back in the wrong shape");
+    return lines;
+  }
+
+  async function showMenu(row, myLoad) {
+    const items = row.DDISH_NM.split(/<br\s*\/?>/i)
+      .map(s => s.trim()).filter(Boolean)
+      .map(dish => ({ ...parseDish(dish), en: "" }));
+
+    // Show the Korean menu right away, then swap in English when it arrives.
+    renderMenu(items);
     statusEl.hidden = true;
     menuEl.hidden = false;
     if (row.CAL_INFO) {
       caloriesEl.textContent = row.CAL_INFO;
       caloriesEl.hidden = false;
     }
+    showNote("Translating the menu into English...");
+
+    try {
+      const english = await translateToEnglish(items.map(i => i.name));
+      if (myLoad !== loadCount) return;
+      items.forEach((item, i) => { item.en = english[i]; });
+      renderMenu(items);
+      showNote("Translated automatically, so some dish names may be a little off. The Korean name is under each one.");
+    } catch (e) {
+      if (myLoad !== loadCount) return;
+      showNote("Couldn't translate the menu (" + (e.message || "no connection to the translation server") + "), so it's shown in Korean.");
+    }
   }
 
   async function loadLunch() {
+    const myLoad = ++loadCount;
     const day = pickDate();
     document.getElementById("date").textContent = day.toLocaleDateString("en-US", {
       weekday: "long", year: "numeric", month: "long", day: "numeric"
@@ -251,8 +308,9 @@
 
     const rows = (data.mealServiceDietInfo && data.mealServiceDietInfo[1] && data.mealServiceDietInfo[1].row) || [];
     const lunch = rows.find(r => r.MMEAL_SC_CODE === "2"); // 2 = lunch
+    if (myLoad !== loadCount) return;
     if (lunch) {
-      showMenu(lunch);
+      showMenu(lunch, myLoad);
     } else {
       showMessage("No school lunch today", false);
     }
