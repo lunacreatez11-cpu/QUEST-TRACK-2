@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Draw &amp; Guess Chat Room</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f2f4f8; color: #222; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.4rem; margin: 8px 0 16px; }
+  section { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  h2 { font-size: 1rem; margin: 0 0 10px; }
+  button { font: inherit; padding: 8px 14px; border: 0; border-radius: 8px; background: #3b6fe0; color: #fff; cursor: pointer; }
+  button:disabled { background: #a9b6d3; cursor: default; }
+  button.link { background: none; color: #3b6fe0; padding: 0; text-decoration: underline; }
+  button.grey { background: #888; }
+  input { font: inherit; padding: 8px; border: 1px solid #ccd; border-radius: 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  #newCode { font-size: 2rem; font-weight: bold; letter-spacing: .3em; margin-top: 8px; }
+  #codeInput { width: 7em; text-transform: uppercase; letter-spacing: .2em; }
+  #nameInput { width: 10em; }
+  #error { display: none; background: #ffe3e3; color: #a10000; border-radius: 8px; padding: 10px; margin-bottom: 12px; white-space: pre-wrap; }
+  #status { font-size: .85rem; color: #666; margin-bottom: 10px; }
+
+  #people { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  #people li { padding: 4px 10px; border-radius: 999px; background: #eee; color: #888; }
+  #people li.on { background: #dff5e3; color: #146c2e; }
+  #people li::before { content: "○ "; }
+  #people li.on::before { content: "● "; }
+  #people .score { font-weight: bold; margin-left: 4px; }
+
+  #quizBanner { padding: 10px; border-radius: 8px; background: #f4f6fb; margin-bottom: 10px; }
+  #quizBanner.win { background: #fff4c2; font-size: 1.15rem; font-weight: bold; }
+  #board { width: 100%; aspect-ratio: 4 / 3; background: #fff; border: 2px solid #dde; border-radius: 8px; touch-action: none; display: block; }
+  #board.can-draw { border-color: #3b6fe0; cursor: crosshair; }
+  #tools { margin-top: 8px; }
+  .swatch { width: 28px; height: 28px; border-radius: 50%; padding: 0; border: 2px solid #ccc; }
+  .swatch.picked { outline: 3px solid #3b6fe0; outline-offset: 1px; }
+  .size { background: #eee; color: #333; padding: 6px 10px; }
+  .size.picked { background: #3b6fe0; color: #fff; }
+  #startForm { margin-top: 10px; }
+  #answerInput { width: 12em; }
+
+  #messages { list-style: none; padding: 0; margin: 0 0 10px; height: 260px; overflow-y: auto; border: 1px solid #eee; border-radius: 8px; }
+  #messages li { padding: 6px 10px; border-bottom: 1px solid #f3f3f3; }
+  #messages li.mine { background: #eef3ff; }
+  .meta { font-size: .78rem; color: #777; }
+  .meta b { color: #333; }
+  .text { white-space: pre-wrap; word-break: break-word; }
+  #msgInput { flex: 1; min-width: 0; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Draw &amp; Guess Chat Room</h1>
+  <div id="status">Signing in…</div>
+  <div id="error"></div>
+
+  <div id="lobby">
+    <section>
+      <h2>Create a room</h2>
+      <button id="createBtn" disabled>Create room</button>
+      <div id="newCode"></div>
+    </section>
+
+    <section>
+      <h2>Join a room</h2>
+      <form id="joinForm" class="row">
+        <input id="codeInput" maxlength="4" placeholder="CODE" autocomplete="off" required>
+        <input id="nameInput" maxlength="10" placeholder="Nickname" autocomplete="off" required>
+        <button id="joinBtn" disabled>Join</button>
+      </form>
+    </section>
+  </div>
+
+  <div id="room" class="hidden">
+    <!-- People + scores -->
+    <section>
+      <div class="row" style="justify-content: space-between;">
+        <h2>Room <span id="roomCode"></span></h2>
+        <button id="leaveBtn" class="link">Leave room</button>
+      </div>
+      <ul id="people"></ul>
+    </section>
+
+    <!-- Drawing board + quiz -->
+    <section>
+      <div id="quizBanner"></div>
+      <canvas id="board" width="800" height="600"></canvas>
+
+      <div id="tools" class="row hidden">
+        <span id="swatches" class="row"></span>
+        <span id="sizes" class="row"></span>
+        <button id="clearBtn" class="grey">Clear</button>
+        <button id="giveUpBtn" class="grey">Give up</button>
+      </div>
+
+      <form id="startForm" class="row hidden">
+        <input id="answerInput" maxlength="20" placeholder="Secret word to draw" autocomplete="off">
+        <button id="startBtn">Give a quiz</button>
+      </form>
+    </section>
+
+    <!-- Chat (guesses go here) -->
+    <section>
+      <h2>Chat</h2>
+      <ul id="messages"></ul>
+      <form id="sendForm" class="row">
+        <input id="msgInput" maxlength="200" placeholder="Type a message or your guess" autocomplete="off">
+        <button id="sendBtn">Send</button>
+      </form>
+    </section>
+  </div>
+</main>
+
+<script type="module">
+import {
+  startSignIn, getMyUid, createRoom, joinRoom, leaveRoom, sendChat, isValidCode,
+  isQuizRunning, getMyAnswer, startQuiz, giveUpQuiz,
+  beginStroke, addPoint, endStroke, clearDrawing,
+} from "./room-db.js";
+
+const $ = (id) => document.getElementById(id);
+const SAVE_KEY = "week08-draw-guess";
+
+// ---------- Errors on screen ----------
+function showError(e) {
+  const msg = (e && (e.code ? `${e.code}: ${e.message}` : e.message)) || String(e);
+  $("error").textContent = "Error — " + msg;
+  $("error").style.display = "block";
+  console.error(e);
+}
+function clearError() { $("error").style.display = "none"; }
+window.addEventListener("unhandledrejection", (ev) => showError(ev.reason));
+
+// ---------- What the server told us ----------
+let members = {};
+let online = {};
+let scores = {};
+let quiz = null;
+let strokes = [];
+
+const nameOf = (uid) => members[uid]?.name || scores[uid]?.name || "?";
+
+// ---------- People + scores ----------
+function renderPeople() {
+  const ul = $("people");
+  ul.textContent = "";
+  const entries = Object.entries(members).sort((a, b) =>
+    ((scores[b[0]]?.score || 0) - (scores[a[0]]?.score || 0)) || (a[1].name || "").localeCompare(b[1].name || ""));
+  for (const [uid, m] of entries) {
+    const li = document.createElement("li");
+    const isOn = !!online[uid];
+    li.className = isOn ? "on" : "";
+    const drawing = isQuizRunning(quiz) && quiz.drawerUid === uid ? " ✏️" : "";
+    li.textContent = (m.name || "?") + (uid === getMyUid() ? " (me)" : "") + drawing + (isOn ? "" : " · away");
+    const sc = document.createElement("span");
+    sc.className = "score";
+    sc.textContent = scores[uid]?.score || 0;
+    li.appendChild(sc);
+    ul.appendChild(li);
+  }
+}
+
+// ---------- Quiz area ----------
+const drawerGone = () => isQuizRunning(quiz) && !online[quiz.drawerUid];
+const iAmDrawer = () => isQuizRunning(quiz) && quiz.drawerUid === getMyUid();
+
+function renderQuiz() {
+  const banner = $("quizBanner");
+  banner.className = "";
+  let text;
+  if (!quiz) {
+    text = "No quiz yet. Anyone can give one — type a secret word below!";
+  } else if (quiz.winnerUid) {
+    banner.className = "win";
+    text = `🎉 ${quiz.winnerName} got it! The answer was "${quiz.answer}".`;
+  } else if (quiz.ended) {
+    text = `${quiz.drawerName} gave up.` + (quiz.answer ? ` The answer was "${quiz.answer}".` : "");
+  } else if (iAmDrawer()) {
+    const mine = getMyAnswer(quiz.id);
+    text = mine ? `You're drawing: "${mine}". Others guess in the chat.` : "You're drawing. Others guess in the chat.";
+  } else if (drawerGone()) {
+    text = `${quiz.drawerName} left in the middle of the quiz. Anyone can give a new one.`;
+  } else {
+    text = `${quiz.drawerName} is drawing — ${quiz.len} letters. Type your guess in the chat!`;
+  }
+  banner.textContent = text;
+
+  const canStart = !isQuizRunning(quiz) || drawerGone() || iAmDrawer();
+  $("startForm").classList.toggle("hidden", !canStart || iAmDrawer());
+  $("tools").classList.toggle("hidden", !iAmDrawer());
+  $("board").classList.toggle("can-draw", iAmDrawer());
+  if (!iAmDrawer()) endStroke();
+}
+
+// ---------- Drawing board ----------
+const board = $("board");
+const ctx = board.getContext("2d");
+const COLORS = ["#222222", "#e03131", "#1c7ed6", "#2f9e44", "#f08c00", "#ffffff"];
+const SIZES = [[4, "Thin"], [10, "Thick"], [28, "Big"]];
+let penColor = COLORS[0];
+let penSize = SIZES[0][0];
+
+function renderBoard() {
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, board.width, board.height);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const s of strokes) {
+    ctx.strokeStyle = s.color;
+    ctx.fillStyle = s.color;
+    ctx.lineWidth = s.width;
+    const p = s.pts;
+    if (p.length === 2) {
+      ctx.beginPath();
+      ctx.arc(p[0], p[1], s.width / 2, 0, Math.PI * 2);
+      ctx.fill();
+      continue;
+    }
+    ctx.beginPath();
+    ctx.moveTo(p[0], p[1]);
+    for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]);
+    ctx.stroke();
+  }
+}
+
+function boardPoint(e) {
+  const r = board.getBoundingClientRect();
+  return [(e.clientX - r.left) * board.width / r.width, (e.clientY - r.top) * board.height / r.height];
+}
+board.addEventListener("pointerdown", (e) => {
+  if (!iAmDrawer()) return;
+  board.setPointerCapture(e.pointerId);
+  beginStroke(penColor, penSize, ...boardPoint(e));
+});
+board.addEventListener("pointermove", (e) => {
+  if (e.buttons) addPoint(...boardPoint(e));
+});
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) board.addEventListener(ev, () => endStroke());
+
+function makeTools() {
+  for (const col of COLORS) {
+    const b = document.createElement("button");
+    b.className = "swatch" + (col === penColor ? " picked" : "");
+    b.style.background = col;
+    b.title = col === "#ffffff" ? "Eraser" : col;
+    b.addEventListener("click", () => {
+      penColor = col;
+      document.querySelectorAll(".swatch").forEach((x) => x.classList.toggle("picked", x === b));
+    });
+    $("swatches").appendChild(b);
+  }
+  for (const [w, label] of SIZES) {
+    const b = document.createElement("button");
+    b.className = "size" + (w === penSize ? " picked" : "");
+    b.textContent = label;
+    b.addEventListener("click", () => {
+      penSize = w;
+      document.querySelectorAll(".size").forEach((x) => x.classList.toggle("picked", x === b));
+    });
+    $("sizes").appendChild(b);
+  }
+}
+makeTools();
+renderBoard();
+
+$("clearBtn").addEventListener("click", () => clearDrawing().catch(showError));
+$("giveUpBtn").addEventListener("click", () => { clearError(); giveUpQuiz().catch(showError); });
+
+$("startForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearError();
+  const word = $("answerInput").value.trim();
+  if (!word) return showError(new Error("Type a secret word first."));
+  $("startBtn").disabled = true;
+  try {
+    await startQuiz(word, drawerGone());
+    $("answerInput").value = "";
+  } catch (err) {
+    showError(err);
+  } finally {
+    $("startBtn").disabled = false;
+  }
+});
+
+// ---------- Chat ----------
+function formatTime(ms) {
+  const d = new Date(ms);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return sameDay ? time : d.toLocaleDateString() + " " + time;
+}
+
+function renderMessages(list) {
+  const box = $("messages");
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.textContent = "";
+  for (const m of list) {
+    const li = document.createElement("li");
+    if (m.uid === getMyUid()) li.className = "mine";
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const who = document.createElement("b");
+    who.textContent = m.name;
+    meta.append(who, " · " + (typeof m.at === "number" ? formatTime(m.at) : ""));
+    const text = document.createElement("div");
+    text.className = "text";
+    text.textContent = m.text;
+    li.append(meta, text);
+    box.appendChild(li);
+  }
+  if (nearBottom) box.scrollTop = box.scrollHeight;
+}
+
+$("sendForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("msgInput").value.trim();
+  if (!text) return;
+  if (text.length > 200) return showError(new Error("A message can be at most 200 characters."));
+  $("sendBtn").disabled = true;
+  clearError();
+  try {
+    await sendChat(text);
+    $("msgInput").value = ""; // clear only after the server accepted it
+  } catch (err) {
+    showError(err);
+  } finally {
+    $("sendBtn").disabled = false;
+    $("msgInput").focus();
+  }
+});
+
+// ---------- Join / leave ----------
+async function enterRoom(code, name) {
+  clearError();
+  $("joinBtn").disabled = true;
+  try {
+    members = {}; online = {}; scores = {}; quiz = null; strokes = [];
+    await joinRoom(code, name, {
+      onMembers: (m) => { members = m; renderPeople(); },
+      onOnline: (o) => { online = o; renderPeople(); renderQuiz(); },
+      onScores: (s) => { scores = s; renderPeople(); },
+      onQuiz: (q) => { quiz = q; renderQuiz(); renderPeople(); },
+      onDrawing: (s) => { strokes = s; renderBoard(); },
+      onMessages: renderMessages,
+      onError: showError,
+      onConnection: (ok) => { $("status").textContent = ok ? `Connected as ${name}` : "Disconnected — trying to reconnect…"; },
+    });
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ code, name }));
+    $("roomCode").textContent = code;
+    $("lobby").classList.add("hidden");
+    $("room").classList.remove("hidden");
+    renderQuiz();
+  } catch (e) {
+    showError(e);
+  } finally {
+    $("joinBtn").disabled = false;
+  }
+}
+
+$("createBtn").addEventListener("click", async () => {
+  clearError();
+  $("createBtn").disabled = true;
+  try {
+    const code = await createRoom();
+    $("newCode").textContent = code;
+    $("codeInput").value = code;
+    $("nameInput").focus();
+  } catch (e) {
+    showError(e);
+  } finally {
+    $("createBtn").disabled = false;
+  }
+});
+
+$("codeInput").addEventListener("input", (e) => {
+  e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+});
+$("joinForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const code = $("codeInput").value.trim().toUpperCase();
+  const name = $("nameInput").value.trim();
+  if (!isValidCode(code)) return showError(new Error("The room code must be 4 letters or numbers."));
+  if (name.length < 1 || name.length > 10) return showError(new Error("The nickname must be 1 to 10 characters."));
+  enterRoom(code, name);
+});
+
+$("leaveBtn").addEventListener("click", async () => {
+  localStorage.removeItem(SAVE_KEY);
+  await leaveRoom();
+  $("room").classList.add("hidden");
+  $("lobby").classList.remove("hidden");
+  $("messages").textContent = "";
+  $("status").textContent = "Signed in";
+});
+
+// ---------- Start: sign in automatically, then rejoin the last room ----------
+try {
+  await startSignIn();
+  $("status").textContent = "Signed in";
+  $("createBtn").disabled = false;
+  $("joinBtn").disabled = false;
+  const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+  if (saved && isValidCode(saved.code) && saved.name) {
+    $("codeInput").value = saved.code;
+    $("nameInput").value = saved.name;
+    await enterRoom(saved.code, saved.name);
+  }
+} catch (e) {
+  $("status").textContent = "Sign-in failed";
+  showError(e);
+}
+</script>
+</body>
+</html>
