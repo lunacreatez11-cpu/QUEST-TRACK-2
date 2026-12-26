@@ -7,6 +7,7 @@
 //   state/quiz      { id, drawerUid, drawerName, answerHash, len,
 //                     winnerUid?, winnerName?, ended?, answer? }
 //   state/scores    { <uid>: { name, score } }
+//   state/typing    { <uid>: true }   while that person is typing
 //   state/drawing   { <quizId>: { <strokeId>: { c, w, pts: { 0: "x,y,x,y", 1: ... } }
 //                                 or { clear: true } } }
 //
@@ -146,6 +147,11 @@ export async function joinRoom(code, name, handlers) {
   c.unsubs.push(onValue(ref(db, `${roomPath}/state/scores`),
     (snap) => handlers.onScores(snap.val() || {}), handlers.onError));
 
+  // Who is typing right now (not me)
+  c.unsubs.push(onValue(ref(db, `${roomPath}/state/typing`), (snap) => {
+    handlers.onTyping?.(Object.keys(snap.val() || {}).filter((uid) => uid !== myUid));
+  }, handlers.onError));
+
   // Drawing
   c.emitDrawing = () => handlers.onDrawing(confirmedStrokes(c));
   c.unsubs.push(onValue(ref(db, `${roomPath}/state/drawing`), (snap) => {
@@ -158,6 +164,13 @@ export async function leaveRoom() {
   if (!current) return;
   const c = current;
   current = null;
+  clearTimeout(typingTimer);
+  if (typingOn) {
+    typingOn = false;
+    const r = ref(db, `${c.roomPath}/state/typing/${myUid}`);
+    onDisconnect(r).cancel().catch(() => {});
+    remove(r).catch(() => {});
+  }
   stopStrokeTimer(c);
   c.unsubs.forEach((u) => u());
   try {
@@ -198,6 +211,35 @@ export async function sendChat(text) {
   }
   await postMessage(c, text);
   return { won: false };
+}
+
+// ---------- Typing indicator ----------
+// state/typing/<my uid> = true while I type; removed 3 s after my last key,
+// when I send, or by the server if my connection drops.
+const TYPING_IDLE_MS = 3000;
+let typingOn = false;
+let typingTimer = null;
+
+function setTyping(c, on) {
+  typingOn = on;
+  const r = ref(db, `${c.roomPath}/state/typing/${myUid}`);
+  const write = on
+    ? onDisconnect(r).remove().then(() => set(r, true))
+    : onDisconnect(r).cancel().then(() => remove(r));
+  write.catch((e) => c.handlers.onError(e));
+}
+
+export function noteTyping() {
+  const c = current;
+  if (!c) return;
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => { if (current === c && typingOn) setTyping(c, false); }, TYPING_IDLE_MS);
+  if (!typingOn) setTyping(c, true);
+}
+
+export function stopTyping() {
+  clearTimeout(typingTimer);
+  if (current && typingOn) setTyping(current, false);
 }
 
 // ---------- Quiz ----------

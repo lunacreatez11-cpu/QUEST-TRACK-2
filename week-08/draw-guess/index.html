@@ -5,50 +5,119 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Draw &amp; Guess Chat Room</title>
 <style>
+  :root {
+    --mint-bg: #e3f6ee;
+    --text: #134e3a;
+    --text-soft: #4d7d6b;
+    --teal: #13968f;
+    --teal-dark: #0c7570;
+    --teal-light: #b9e6e0;
+  }
   * { box-sizing: border-box; }
-  body { font-family: system-ui, sans-serif; margin: 0; background: #f2f4f8; color: #222; }
+  body {
+    font-family: system-ui, sans-serif; margin: 0; min-height: 100vh;
+    background: var(--mint-bg); color: var(--text);
+  }
+  /* Soft colour blobs behind everything, so the frosted glass has something to blur */
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(circle at 12% 18%, #9fe3cf 0, transparent 32%),
+      radial-gradient(circle at 88% 30%, #8fd6e0 0, transparent 30%),
+      radial-gradient(circle at 30% 85%, #c4f0c9 0, transparent 34%),
+      radial-gradient(circle at 80% 90%, #a7e8dc 0, transparent 28%);
+  }
   main { max-width: 640px; margin: 0 auto; padding: 16px; }
   h1 { font-size: 1.4rem; margin: 8px 0 16px; }
-  section { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
   h2 { font-size: 1rem; margin: 0 0 10px; }
-  button { font: inherit; padding: 8px 14px; border: 0; border-radius: 8px; background: #3b6fe0; color: #fff; cursor: pointer; }
-  button:disabled { background: #a9b6d3; cursor: default; }
-  button.link { background: none; color: #3b6fe0; padding: 0; text-decoration: underline; }
-  button.grey { background: #888; }
-  input { font: inherit; padding: 8px; border: 1px solid #ccd; border-radius: 8px; }
+
+  /* Frosted glass cards */
+  section {
+    background: rgba(255, 255, 255, .42);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    backdrop-filter: blur(14px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, .65);
+    border-radius: 16px; padding: 14px; margin-bottom: 14px;
+    box-shadow: 0 8px 24px rgba(19, 78, 58, .10);
+  }
+
+  button { font: inherit; padding: 8px 14px; border: 0; border-radius: 8px; background: var(--teal); color: #fff; cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--teal-dark); }
+  button:disabled { background: #9ccfca; cursor: default; }
+  button.link { background: none; color: var(--teal-dark); padding: 0; text-decoration: underline; }
+  button.grey { background: #6f9a90; }
+  input { font: inherit; padding: 8px; border: 1px solid #a9d8cc; border-radius: 8px; background: rgba(255,255,255,.75); color: var(--text); }
+  input:focus { outline: 2px solid var(--teal); outline-offset: 0; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  #newCode { font-size: 2rem; font-weight: bold; letter-spacing: .3em; margin-top: 8px; }
+  #newCode { font-size: 2rem; font-weight: bold; letter-spacing: .3em; margin-top: 8px; color: var(--teal-dark); }
   #codeInput { width: 7em; text-transform: uppercase; letter-spacing: .2em; }
   #nameInput { width: 10em; }
   #error { display: none; background: #ffe3e3; color: #a10000; border-radius: 8px; padding: 10px; margin-bottom: 12px; white-space: pre-wrap; }
-  #status { font-size: .85rem; color: #666; margin-bottom: 10px; }
+  #status { font-size: .85rem; color: var(--text-soft); margin-bottom: 10px; }
 
+  /* People: the dot ripples out while someone is in */
   #people { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-  #people li { padding: 4px 10px; border-radius: 999px; background: #eee; color: #888; }
-  #people li.on { background: #dff5e3; color: #146c2e; }
-  #people li::before { content: "○ "; }
-  #people li.on::before { content: "● "; }
-  #people .score { font-weight: bold; margin-left: 4px; }
+  #people li { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.55); color: #7e9c92; }
+  #people li.on { background: rgba(255,255,255,.85); color: var(--text); }
+  #people .score { font-weight: bold; margin-left: 2px; color: var(--teal-dark); }
+  .dot { position: relative; width: 9px; height: 9px; border-radius: 50%; background: #b5c9c2; flex: none; }
+  li.on .dot { background: var(--teal); }
+  li.on .dot::before, li.on .dot::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    border: 2px solid var(--teal); animation: ripple 1.8s ease-out infinite;
+  }
+  li.on .dot::after { animation-delay: .9s; }
+  @keyframes ripple {
+    from { transform: scale(1); opacity: .7; }
+    to   { transform: scale(3.2); opacity: 0; }
+  }
 
-  #quizBanner { padding: 10px; border-radius: 8px; background: #f4f6fb; margin-bottom: 10px; }
+  #quizBanner { padding: 10px; border-radius: 10px; background: rgba(255,255,255,.6); margin-bottom: 10px; }
   #quizBanner.win { background: #fff4c2; font-size: 1.15rem; font-weight: bold; }
-  #board { width: 100%; aspect-ratio: 4 / 3; background: #fff; border: 2px solid #dde; border-radius: 8px; touch-action: none; display: block; }
-  #board.can-draw { border-color: #3b6fe0; cursor: crosshair; }
+  #board { width: 100%; aspect-ratio: 4 / 3; background: #fff; border: 2px solid #bfe3da; border-radius: 10px; touch-action: none; display: block; }
+  #board.can-draw { border-color: var(--teal); cursor: crosshair; }
   #tools { margin-top: 8px; }
-  .swatch { width: 28px; height: 28px; border-radius: 50%; padding: 0; border: 2px solid #ccc; }
-  .swatch.picked { outline: 3px solid #3b6fe0; outline-offset: 1px; }
-  .size { background: #eee; color: #333; padding: 6px 10px; }
-  .size.picked { background: #3b6fe0; color: #fff; }
+  .swatch { width: 28px; height: 28px; border-radius: 50%; padding: 0; border: 2px solid #b5d6cd; }
+  .swatch.picked { outline: 3px solid var(--teal); outline-offset: 1px; }
+  .size { background: rgba(255,255,255,.8); color: var(--text); padding: 6px 10px; }
+  .size:hover:not(:disabled) { background: var(--teal-light); }
+  .size.picked, .size.picked:hover { background: var(--teal); color: #fff; }
   #startForm { margin-top: 10px; }
   #answerInput { width: 12em; }
 
-  #messages { list-style: none; padding: 0; margin: 0 0 10px; height: 260px; overflow-y: auto; border: 1px solid #eee; border-radius: 8px; }
-  #messages li { padding: 6px 10px; border-bottom: 1px solid #f3f3f3; }
-  #messages li.mine { background: #eef3ff; }
-  .meta { font-size: .78rem; color: #777; }
-  .meta b { color: #333; }
+  /* Chat messages: little stuck-on notes, each tilted a bit */
+  #messages {
+    list-style: none; margin: 0 0 8px; padding: 12px 14px; height: 280px; overflow-y: auto;
+    border-radius: 10px; background: rgba(255,255,255,.35);
+    display: flex; flex-direction: column; gap: 10px; align-items: flex-start;
+  }
+  #messages li {
+    max-width: 85%; padding: 8px 12px 10px; border-radius: 2px;
+    background: #fdf6c3; color: #3d3a1c;
+    box-shadow: 0 3px 6px rgba(19, 78, 58, .15);
+    transform: rotate(-1.6deg);
+  }
+  #messages li:nth-child(even) { background: #d4f4e6; color: var(--text); transform: rotate(1.3deg); }
+  #messages li:nth-child(3n) { transform: rotate(-.7deg); }
+  #messages li.mine { align-self: flex-end; background: #c3ebe6; color: var(--text); }
+  .meta { font-size: .78rem; opacity: .75; }
   .text { white-space: pre-wrap; word-break: break-word; }
   #msgInput { flex: 1; min-width: 0; }
+
+  /* "… is typing" with three bobbing dots */
+  #typing { min-height: 1.4em; margin: 0 0 6px; font-size: .85rem; color: var(--text-soft); display: flex; align-items: center; gap: 6px; }
+  .bob { display: inline-flex; gap: 3px; }
+  .bob i { width: 6px; height: 6px; border-radius: 50%; background: var(--teal); animation: bob 1s ease-in-out infinite; }
+  .bob i:nth-child(2) { animation-delay: .15s; }
+  .bob i:nth-child(3) { animation-delay: .3s; }
+  @keyframes bob {
+    0%, 60%, 100% { transform: translateY(0); opacity: .5; }
+    30%           { transform: translateY(-5px); opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    li.on .dot::before, li.on .dot::after, .bob i { animation: none; }
+  }
   .hidden { display: none !important; }
 </style>
 </head>
@@ -107,6 +176,7 @@
     <section>
       <h2>Chat</h2>
       <ul id="messages"></ul>
+      <div id="typing" aria-live="polite"></div>
       <form id="sendForm" class="row">
         <input id="msgInput" maxlength="200" placeholder="Type a message or your guess" autocomplete="off">
         <button id="sendBtn">Send</button>
@@ -118,7 +188,7 @@
 <script type="module">
 import {
   startSignIn, getMyUid, createRoom, joinRoom, leaveRoom, sendChat, isValidCode,
-  isQuizRunning, getMyAnswer, startQuiz, giveUpQuiz,
+  isQuizRunning, getMyAnswer, startQuiz, giveUpQuiz, noteTyping, stopTyping,
   beginStroke, addPoint, endStroke, clearDrawing,
 } from "./room-db.js";
 
@@ -155,7 +225,11 @@ function renderPeople() {
     const isOn = !!online[uid];
     li.className = isOn ? "on" : "";
     const drawing = isQuizRunning(quiz) && quiz.drawerUid === uid ? " ✏️" : "";
-    li.textContent = (m.name || "?") + (uid === getMyUid() ? " (me)" : "") + drawing + (isOn ? "" : " · away");
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    const label = document.createElement("span");
+    label.textContent = (m.name || "?") + (uid === getMyUid() ? " (me)" : "") + drawing + (isOn ? "" : " · away");
+    li.append(dot, label);
     const sc = document.createElement("span");
     sc.className = "score";
     sc.textContent = scores[uid]?.score || 0;
@@ -287,6 +361,25 @@ $("startForm").addEventListener("submit", async (e) => {
 });
 
 // ---------- Chat ----------
+// "… is typing" with three bobbing dots
+let typingUids = [];
+function renderTyping() {
+  const box = $("typing");
+  box.textContent = "";
+  const names = typingUids.filter((uid) => members[uid]).map(nameOf);
+  if (!names.length) return;
+  const who = names.length === 1 ? `${names[0]} is typing`
+    : names.length === 2 ? `${names[0]} and ${names[1]} are typing`
+    : `${names.length} people are typing`;
+  const dots = document.createElement("span");
+  dots.className = "bob";
+  dots.append(document.createElement("i"), document.createElement("i"), document.createElement("i"));
+  box.append(who, dots);
+}
+$("msgInput").addEventListener("input", (e) => {
+  if (e.target.value.trim()) noteTyping(); else stopTyping();
+});
+
 function formatTime(ms) {
   const d = new Date(ms);
   const sameDay = d.toDateString() === new Date().toDateString();
@@ -323,6 +416,7 @@ $("sendForm").addEventListener("submit", async (e) => {
   $("sendBtn").disabled = true;
   clearError();
   try {
+    stopTyping();
     await sendChat(text);
     $("msgInput").value = ""; // clear only after the server accepted it
   } catch (err) {
@@ -338,14 +432,15 @@ async function enterRoom(code, name) {
   clearError();
   $("joinBtn").disabled = true;
   try {
-    members = {}; online = {}; scores = {}; quiz = null; strokes = [];
+    members = {}; online = {}; scores = {}; quiz = null; strokes = []; typingUids = []; renderTyping();
     await joinRoom(code, name, {
-      onMembers: (m) => { members = m; renderPeople(); },
+      onMembers: (m) => { members = m; renderPeople(); renderTyping(); },
       onOnline: (o) => { online = o; renderPeople(); renderQuiz(); },
       onScores: (s) => { scores = s; renderPeople(); },
       onQuiz: (q) => { quiz = q; renderQuiz(); renderPeople(); },
       onDrawing: (s) => { strokes = s; renderBoard(); },
       onMessages: renderMessages,
+      onTyping: (uids) => { typingUids = uids; renderTyping(); },
       onError: showError,
       onConnection: (ok) => { $("status").textContent = ok ? `Connected as ${name}` : "Disconnected — trying to reconnect…"; },
     });
