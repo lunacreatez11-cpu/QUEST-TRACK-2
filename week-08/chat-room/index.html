@@ -113,7 +113,7 @@ function renderPeople() {
     const li = document.createElement("li");
     const isOn = !!online[uid];
     li.className = isOn ? "on" : "";
-    li.textContent = (m.name || "?") + (uid === getMyUid() ? " (me)" : "") + (isOn ? "" : " · away");
+    li.textContent = (m.name || "?") + (uid === getMyUid() ? " (me)" : "") + (isOn ? " · In the room" : " · Away");
     ul.appendChild(li);
   }
 }

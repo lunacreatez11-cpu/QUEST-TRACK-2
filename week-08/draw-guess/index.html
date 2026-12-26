@@ -228,7 +228,7 @@ function renderPeople() {
     const dot = document.createElement("span");
     dot.className = "dot";
     const label = document.createElement("span");
-    label.textContent = (m.name || "?") + (uid === getMyUid() ? " (me)" : "") + drawing + (isOn ? "" : " · away");
+    label.textContent = (m.name || "?") + (uid === getMyUid() ? " (me)" : "") + drawing + (isOn ? " · In the room" : " · Away");
     li.append(dot, label);
     const sc = document.createElement("span");
     sc.className = "score";
