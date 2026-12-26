@@ -42,3 +42,5 @@
 ### Try next class
 - Open the live page and play 5–10 rounds. Share your best and average, plus one thing you'd change.
 - Try a small upgrade from that feedback (for example a "rank" like 🐢/🐇/⚡ based on your time), and test it before publishing.
+
+Week 8 · Draw & Guess Chat Room, a room-code chat where one person draws and friends guess in the chat for points (https://lunacreatez11-cpu.github.io/QUEST-TRACK-2/week-08/draw-guess/) · Next: play one full round in the two test browsers and run the two-tab online check
