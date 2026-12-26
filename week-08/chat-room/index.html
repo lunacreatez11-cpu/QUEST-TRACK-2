@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat Room</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f2f4f8; color: #222; }
+  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.4rem; margin: 8px 0 16px; }
+  section { background: #fff; border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  h2 { font-size: 1rem; margin: 0 0 10px; }
+  button { font: inherit; padding: 8px 14px; border: 0; border-radius: 8px; background: #3b6fe0; color: #fff; cursor: pointer; }
+  button:disabled { background: #a9b6d3; cursor: default; }
+  button.link { background: none; color: #3b6fe0; padding: 0; text-decoration: underline; }
+  input { font: inherit; padding: 8px; border: 1px solid #ccd; border-radius: 8px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  #newCode { font-size: 2rem; font-weight: bold; letter-spacing: .3em; margin-top: 8px; }
+  #codeInput { width: 7em; text-transform: uppercase; letter-spacing: .2em; }
+  #nameInput { width: 10em; }
+  #error { display: none; background: #ffe3e3; color: #a10000; border-radius: 8px; padding: 10px; margin-bottom: 12px; white-space: pre-wrap; }
+  #status { font-size: .85rem; color: #666; margin-bottom: 10px; }
+  #people { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  #people li { padding: 4px 10px; border-radius: 999px; background: #eee; color: #888; }
+  #people li.on { background: #dff5e3; color: #146c2e; }
+  #people li::before { content: "○ "; }
+  #people li.on::before { content: "● "; }
+  #messages { list-style: none; padding: 0; margin: 0 0 10px; height: 320px; overflow-y: auto; border: 1px solid #eee; border-radius: 8px; }
+  #messages li { padding: 6px 10px; border-bottom: 1px solid #f3f3f3; }
+  #messages li.mine { background: #eef3ff; }
+  .meta { font-size: .78rem; color: #777; }
+  .meta b { color: #333; }
+  .text { white-space: pre-wrap; word-break: break-word; }
+  #msgInput { flex: 1; min-width: 0; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Chat Room</h1>
+  <div id="status">Signing in…</div>
+  <div id="error"></div>
+
+  <div id="lobby">
+    <!-- ① Create room -->
+    <section>
+      <h2>① Create a room</h2>
+      <button id="createBtn" disabled>Create room</button>
+      <div id="newCode"></div>
+    </section>
+
+    <!-- ② Join with room code + nickname -->
+    <section>
+      <h2>② Join a room</h2>
+      <form id="joinForm" class="row">
+        <input id="codeInput" maxlength="4" placeholder="CODE" autocomplete="off" required>
+        <input id="nameInput" maxlength="10" placeholder="Nickname" autocomplete="off" required>
+        <button id="joinBtn" disabled>Join</button>
+      </form>
+    </section>
+  </div>
+
+  <div id="room" class="hidden">
+    <!-- ③ People in the room -->
+    <section>
+      <div class="row" style="justify-content: space-between;">
+        <h2>③ Room <span id="roomCode"></span></h2>
+        <button id="leaveBtn" class="link">Leave room</button>
+      </div>
+      <ul id="people"></ul>
+    </section>
+
+    <!-- ④ Messages -->
+    <section>
+      <h2>④ Messages</h2>
+      <ul id="messages"></ul>
+      <form id="sendForm" class="row">
+        <input id="msgInput" maxlength="200" placeholder="Type a message" autocomplete="off">
+        <button id="sendBtn">Send</button>
+      </form>
+    </section>
+  </div>
+</main>
+
+<script type="module">
+import {
+  startSignIn, getMyUid, createRoom, joinRoom, leaveRoom, sendMessage, isValidCode,
+} from "./room-db.js";
+
+const $ = (id) => document.getElementById(id);
+const SAVE_KEY = "week08-chat-room";
+
+// ---------- Errors on screen ----------
+function showError(e) {
+  const msg = (e && (e.code ? `${e.code}: ${e.message}` : e.message)) || String(e);
+  $("error").textContent = "Error — " + msg;
+  $("error").style.display = "block";
+  console.error(e);
+}
+function clearError() { $("error").style.display = "none"; }
+window.addEventListener("unhandledrejection", (ev) => showError(ev.reason));
+
+// ---------- Room screen ----------
+let members = {};
+let online = {};
+
+function renderPeople() {
+  const ul = $("people");
+  ul.textContent = "";
+  const entries = Object.entries(members).sort((a, b) => (a[1].name || "").localeCompare(b[1].name || ""));
+  for (const [uid, m] of entries) {
+    const li = document.createElement("li");
+    const isOn = !!online[uid];
+    li.className = isOn ? "on" : "";
+    li.textContent = (m.name || "?") + (uid === getMyUid() ? " (me)" : "") + (isOn ? "" : " · away");
+    ul.appendChild(li);
+  }
+}
+
+function formatTime(ms) {
+  const d = new Date(ms);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return sameDay ? time : d.toLocaleDateString() + " " + time;
+}
+
+function renderMessages(list) {
+  const box = $("messages");
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.textContent = "";
+  for (const m of list) {
+    const li = document.createElement("li");
+    if (m.uid === getMyUid()) li.className = "mine";
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    const who = document.createElement("b");
+    who.textContent = m.name;
+    meta.append(who, " · " + (typeof m.at === "number" ? formatTime(m.at) : ""));
+    const text = document.createElement("div");
+    text.className = "text";
+    text.textContent = m.text;
+    li.append(meta, text);
+    box.appendChild(li);
+  }
+  if (nearBottom) box.scrollTop = box.scrollHeight;
+}
+
+async function enterRoom(code, name) {
+  clearError();
+  $("joinBtn").disabled = true;
+  try {
+    members = {}; online = {};
+    await joinRoom(code, name, {
+      onMembers: (m) => { members = m; renderPeople(); },
+      onOnline: (o) => { online = o; renderPeople(); },
+      onMessages: renderMessages,
+      onError: showError,
+      onConnection: (ok) => { $("status").textContent = ok ? `Connected as ${name}` : "Disconnected — trying to reconnect…"; },
+    });
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ code, name }));
+    $("roomCode").textContent = code;
+    $("lobby").classList.add("hidden");
+    $("room").classList.remove("hidden");
+    $("messages").scrollTop = $("messages").scrollHeight;
+    $("msgInput").focus();
+  } catch (e) {
+    showError(e);
+  } finally {
+    $("joinBtn").disabled = false;
+  }
+}
+
+// ---------- ① Create room ----------
+$("createBtn").addEventListener("click", async () => {
+  clearError();
+  $("createBtn").disabled = true;
+  try {
+    const code = await createRoom();
+    $("newCode").textContent = code;
+    $("codeInput").value = code;
+    $("nameInput").focus();
+  } catch (e) {
+    showError(e);
+  } finally {
+    $("createBtn").disabled = false;
+  }
+});
+
+// ---------- ② Join ----------
+$("codeInput").addEventListener("input", (e) => {
+  e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+});
+$("joinForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const code = $("codeInput").value.trim().toUpperCase();
+  const name = $("nameInput").value.trim();
+  if (!isValidCode(code)) return showError(new Error("The room code must be 4 letters or numbers."));
+  if (name.length < 1 || name.length > 10) return showError(new Error("The nickname must be 1 to 10 characters."));
+  enterRoom(code, name);
+});
+
+// ---------- Leave ----------
+$("leaveBtn").addEventListener("click", async () => {
+  localStorage.removeItem(SAVE_KEY);
+  await leaveRoom();
+  $("room").classList.add("hidden");
+  $("lobby").classList.remove("hidden");
+  $("messages").textContent = "";
+  $("status").textContent = "Signed in";
+});
+
+// ---------- ④ Send ----------
+$("sendForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("msgInput").value.trim();
+  if (!text) return;
+  if (text.length > 200) return showError(new Error("A message can be at most 200 characters."));
+  $("sendBtn").disabled = true;
+  clearError();
+  try {
+    await sendMessage(text);
+    $("msgInput").value = ""; // clear only after the server accepted it
+  } catch (err) {
+    showError(err);
+  } finally {
+    $("sendBtn").disabled = false;
+    $("msgInput").focus();
+  }
+});
+
+// ---------- Start: sign in automatically, then rejoin the last room ----------
+try {
+  await startSignIn();
+  $("status").textContent = "Signed in";
+  $("createBtn").disabled = false;
+  $("joinBtn").disabled = false;
+  const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+  if (saved && isValidCode(saved.code) && saved.name) {
+    $("codeInput").value = saved.code;
+    $("nameInput").value = saved.name;
+    await enterRoom(saved.code, saved.name);
+  }
+} catch (e) {
+  $("status").textContent = "Sign-in failed";
+  showError(e);
+}
+</script>
+</body>
+</html>
